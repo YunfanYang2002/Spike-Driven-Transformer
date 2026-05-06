@@ -44,6 +44,7 @@ from timm.optim import create_optimizer_v2, optimizer_kwargs
 from timm.scheduler import create_scheduler
 from timm.utils import ApexScaler, NativeScaler
 import model, dvs_utils, criterion
+from tqdm import tqdm
 
 try:
     from apex import amp
@@ -1465,7 +1466,7 @@ def train_one_epoch(
     end = time.time()
     last_idx = len(loader) - 1
     num_updates = epoch * len(loader)
-    for batch_idx, (input, target) in enumerate(loader):
+    for batch_idx, (input, target) in enumerate(tqdm(loader, desc=f"Epoch {epoch}")):
         last_batch = batch_idx == last_idx
         data_time_m.update(time.time() - end)
         input = input.float()
@@ -1540,23 +1541,12 @@ def train_one_epoch(
 
             if args.local_rank == 0:
                 _logger.info(
-                    "Train: {} [{:>4d}/{} ({:>3.0f}%)]  "
-                    "Loss: {loss.val:>9.6f} ({loss.avg:>6.4f})  "
-                    "Time: {batch_time.val:.3f}s, {rate:>7.2f}/s  "
-                    "({batch_time.avg:.3f}s, {rate_avg:>7.2f}/s)  "
-                    "LR: {lr:.3e}  "
-                    "Data: {data_time.val:.3f} ({data_time.avg:.3f})".format(
-                        epoch,
-                        batch_idx,
-                        len(loader),
-                        100.0 * batch_idx / last_idx,
-                        loss=losses_m,
-                        batch_time=batch_time_m,
-                        rate=input.size(0) * args.world_size / batch_time_m.val,
-                        rate_avg=input.size(0) * args.world_size / batch_time_m.avg,
-                        lr=lr,
-                        data_time=data_time_m,
-                    )
+                    f"Train: {epoch} [{batch_idx:>4d}/{len(loader)} ({100.0 * batch_idx / last_idx:>3.0f}%)]\n"
+                    f"Loss: {losses_m.val:>9.6f} ({losses_m.avg:>6.4f})\n"
+                    f"Time: {batch_time_m.val:.3f}s, {input.size(0) * args.world_size / batch_time_m.val:>7.2f}/s\n"
+                    f"({batch_time_m.avg:.3f}s, {input.size(0) * args.world_size / batch_time_m.avg:>7.2f}/s)\n"
+                    f"LR: {lr:.3e}\n"
+                    f"Data: {data_time_m.val:.3f} ({data_time_m.avg:.3f})"
                 )
 
                 if args.save_images and output_dir:
@@ -1599,7 +1589,7 @@ def validate(model, loader, loss_fn, args, amp_autocast=suppress, log_suffix="")
     end = time.time()
     last_idx = len(loader) - 1
     with torch.no_grad():
-        for batch_idx, (input, target) in enumerate(loader):
+        for batch_idx, (input, target) in enumerate(tqdm(loader, desc="Validating")):
             input = input.float()
             if (target >= 1000).sum() != 0 or (target < 0).sum() != 0:
                 print(target)
@@ -1653,19 +1643,11 @@ def validate(model, loader, loss_fn, args, amp_autocast=suppress, log_suffix="")
             ):
                 log_name = "Test" + log_suffix
                 _logger.info(
-                    "{0}: [{1:>4d}/{2}]  "
-                    "Time: {batch_time.val:.3f} ({batch_time.avg:.3f})  "
-                    "Loss: {loss.val:>7.4f} ({loss.avg:>6.4f})  "
-                    "Acc@1: {top1.val:>7.4f} ({top1.avg:>7.4f})  "
-                    "Acc@5: {top5.val:>7.4f} ({top5.avg:>7.4f})".format(
-                        log_name,
-                        batch_idx,
-                        last_idx,
-                        batch_time=batch_time_m,
-                        loss=losses_m,
-                        top1=top1_m,
-                        top5=top5_m,
-                    )
+                    f"{log_name}: [{batch_idx:>4d}/{last_idx}]\n"
+                    f"Time: {batch_time_m.val:.3f} ({batch_time_m.avg:.3f})\n"
+                    f"Loss: {losses_m.val:>7.4f} ({losses_m.avg:>6.4f})\n"
+                    f"Acc@1: {top1_m.val:>7.4f} ({top1_m.avg:>7.4f})\n"
+                    f"Acc@5: {top5_m.val:>7.4f} ({top5_m.avg:>7.4f})"
                 )
 
     metrics = OrderedDict(
