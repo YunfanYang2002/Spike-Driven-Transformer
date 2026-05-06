@@ -163,6 +163,7 @@ class MS_SSA_Conv(nn.Module):
             )
 
         self.mode = mode
+        
         self.layer = layer
 
     def forward(self, x, hook=None):
